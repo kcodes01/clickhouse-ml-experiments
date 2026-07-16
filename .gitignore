@@ -1,0 +1,16 @@
+# Outputs / generated data
+output/
+*.csv
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Env files / secrets
+.env
+*.token
+
+# macOS
+.DS_Store

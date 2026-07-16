@@ -1,0 +1,5 @@
+clickhouse-connect
+pandas
+numpy
+scikit-learn
+tabpfn
