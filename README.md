@@ -95,6 +95,8 @@ model weights (it's gated even for local CPU inference):
 
 ### 5. Run the prediction
 
+**Local CPU backend** (default, `BACKEND=local`) — capped at ~1,000 training rows:
+
 ```bash
 docker run --rm --network energy-timeseries-platform_default \
   -e CH_HOST=clickhouse \
@@ -109,6 +111,29 @@ docker run --rm --network energy-timeseries-platform_default \
 
 `ROW_LIMIT=1200` keeps the 80/20 train split at 960 rows — under
 TabPFN's default CPU cap of 1000 training samples (see Issues below).
+
+**Hosted API backend** (`BACKEND=client`, via `tabpfn-client`) — no CPU
+row cap, inference runs on Prior Labs' servers, so the full dataset can
+be used:
+
+```bash
+docker run --rm --network energy-timeseries-platform_default \
+  -e CH_HOST=clickhouse \
+  -e CH_USER=clickhouse \
+  -e CH_PASSWORD=clickhouse \
+  -e TARGET_COLUMN=price_eur_mwh \
+  -e TABPFN_TOKEN=$TABPFN_TOKEN \
+  -e BACKEND=client \
+  -e ROW_LIMIT=10000 \
+  -v $(pwd)/output:/app/output \
+  tabpfn-ch-demo
+```
+
+Note: with `BACKEND=client`, training data is sent to Prior Labs'
+servers for inference (see their docs — this is a cloud service, not
+local compute). Each backend writes its own output file
+(`predictions_local.csv` / `predictions_client.csv`) so results from
+both runs can be compared side by side.
 
 ## Results
 
@@ -174,6 +199,7 @@ features (weather shocks, demand surges, grid constraints).
 | `ROW_LIMIT`     | `10000`                         | Max rows pulled; kept at `1200` here to stay under TabPFN's CPU sample cap |
 | `TEST_SIZE`     | `0.2`                           | Train/test split fraction            |
 | `TABPFN_TOKEN`  | (none — required)               | Prior Labs API key for model weight download / auth |
+| `BACKEND`       | `local`                         | `local` (on-device via `tabpfn`, CPU-capped at ~1000 rows) or `client` (hosted via `tabpfn-client`, no CPU cap, data sent to Prior Labs' servers) |
 
 ## What this demonstrates
 
@@ -186,8 +212,6 @@ features (weather shocks, demand surges, grid constraints).
   gating on model access, CPU vs. GPU vs. hosted-API inference tradeoffs
   (`tabpfn` vs. `tabpfn-client`), and dependency/build optimization for
   faster iteration.
-
-## Comparison to the production model (important caveat)
 
 The team's existing MLOps stack (`energy-price-forecasting-mlops`, tracked
 in MLflow, served at `localhost:8000`) already has a production model
@@ -235,11 +259,10 @@ alternative to the production LightGBM model."*
 - Add categorical feature support (`consumption_signal` is currently
   dropped).
 - Persist the Hugging Face model cache in a volume so weights aren't
-  re-downloaded on every container run.
-- Swap to `tabpfn-client` (hosted inference) to remove the CPU row-count
-  limit and run on the full dataset.
-- Re-run with a time-based train/test split (train on earlier dates,
-  test on later ones) and the full 13,295-row dataset to get a fair,
-  apples-to-apples RMSE comparison against LightGBM v8's 37.93 EUR/MWh.
+  re-downloaded on every container run (local backend only).
+- Run the `client` backend on the full 13,295-row dataset (now supported
+  — see step 5) and re-run with a time-based train/test split (train on
+  earlier dates, test on later ones) to get a fair, apples-to-apples
+  RMSE comparison against LightGBM v8's 37.93 EUR/MWh.
 - Wire this into the existing Airflow DAG in the project for scheduled
   retraining/inference.
